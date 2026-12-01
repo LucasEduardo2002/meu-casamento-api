@@ -14,6 +14,9 @@ export class Gift {
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0.00 })
   price: number;
 
+  @Column({ type: 'boolean', default: false })
+  price_customized: boolean;
+
   @Column({ nullable: true })
   image_url: string;
 

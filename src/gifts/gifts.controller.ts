@@ -42,4 +42,16 @@ export class GiftsController {
   ) {
     return this.giftsService.updateQuantity(id, quantity);
   }
+
+  @Patch(':id/price')
+  updatePrice(
+    @Param('id', ParseIntPipe) id: number,
+    @Body('price') price: number | string,
+  ) {
+    const numericPrice =
+      typeof price === 'number'
+        ? price
+        : parseFloat(String(price ?? '').replace(',', '.'));
+    return this.giftsService.updatePrice(id, numericPrice);
+  }
 }

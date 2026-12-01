@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Guest } from './entities/guest.entity';
@@ -22,7 +22,7 @@ export const DEFAULT_GUESTS = [
   'Matheus Felinto',
   'Layana e Fabiano',
   'Diolange Maria e Wanderley',
-  'Maria Beatriz',
+  'Maria Beatriz e Francisquinha',
   'Jéssica e Fabrício',
   'Tio Augusto e família',
   'Tio Antônio e Rosa',
@@ -125,17 +125,36 @@ export class UsersModuleService implements OnModuleInit {
       for (const g of oldSocorro) {
         g.name = 'Tia Socorro e família';
         g.firstname = 'Tia Socorro e família';
+        g.original_name = 'Tia Socorro e família';
+        await this.guestsRepository.save(g);
+      }
+
+      const oldMariaBeatriz = await this.guestsRepository.find({
+        where: [
+          { name: 'Maria Beatriz' },
+          { firstname: 'Maria Beatriz' },
+        ],
+      });
+      for (const g of oldMariaBeatriz) {
+        g.name = 'Maria Beatriz e Francisquinha';
+        g.firstname = 'Maria Beatriz e Francisquinha';
+        g.original_name = 'Maria Beatriz e Francisquinha';
         await this.guestsRepository.save(g);
       }
 
       for (const guestName of DEFAULT_GUESTS) {
         let guest = await this.guestsRepository.findOne({
-          where: [{ name: guestName }, { firstname: guestName }],
+          where: [
+            { name: guestName },
+            { firstname: guestName },
+            { original_name: guestName },
+          ],
         });
 
         if (!guest) {
           guest = this.guestsRepository.create({
             name: guestName,
+            original_name: guestName,
             firstname: guestName,
             lastname: '',
             confirmed_presence: false,
@@ -143,9 +162,19 @@ export class UsersModuleService implements OnModuleInit {
             guest_count: 1,
           });
           await this.guestsRepository.save(guest);
-        } else if (!guest.name) {
-          guest.name = guestName;
-          await this.guestsRepository.save(guest);
+        } else {
+          let changed = false;
+          if (!guest.name) {
+            guest.name = guestName;
+            changed = true;
+          }
+          if (!guest.original_name) {
+            guest.original_name = guestName;
+            changed = true;
+          }
+          if (changed) {
+            await this.guestsRepository.save(guest);
+          }
         }
       }
       console.log('Lista de convidados padrão sincronizada com sucesso!');
@@ -215,7 +244,29 @@ export class UsersModuleService implements OnModuleInit {
 
   async update(id: number, updateUsersModuleDto: UpdateUsersModuleDto) {
     const guest = await this.findOne(id);
-    Object.assign(guest, updateUsersModuleDto);
+    const { name, firstname, lastname, ...rest } = updateUsersModuleDto;
+
+    if (name !== undefined) {
+      const trimmedName = name.trim();
+      if (!trimmedName) {
+        throw new BadRequestException('O nome do convidado não pode ficar vazio.');
+      }
+      if (!guest.original_name) {
+        guest.original_name = guest.name || guest.firstname || null;
+      }
+      guest.name = trimmedName;
+      guest.firstname = trimmedName;
+      guest.lastname = '';
+    } else {
+      if (firstname !== undefined) {
+        guest.firstname = firstname;
+      }
+      if (lastname !== undefined) {
+        guest.lastname = lastname;
+      }
+    }
+
+    Object.assign(guest, rest);
     if (updateUsersModuleDto.confirmed_presence !== undefined) {
       guest.confirmed_at = new Date();
     }

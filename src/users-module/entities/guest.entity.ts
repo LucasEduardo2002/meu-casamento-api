@@ -8,6 +8,9 @@ export class Guest {
   @Column({ type: 'varchar', nullable: true })
   name: string;
 
+  @Column({ type: 'varchar', nullable: true })
+  original_name: string | null;
+
   @Column({ type: 'varchar', nullable: true, default: '' })
   firstname: string;
 

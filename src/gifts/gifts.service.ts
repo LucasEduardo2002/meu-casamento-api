@@ -487,7 +487,9 @@ export class GiftsService implements OnModuleInit {
         await this.giftsRepository.save(existingAvailable);
       } else {
         existingAvailable.description = giftDto.description || '';
-        existingAvailable.price = giftDto.price;
+        if (!existingAvailable.price_customized) {
+          existingAvailable.price = giftDto.price;
+        }
         existingAvailable.image_url = giftDto.image_url || '';
         if (existingAvailable.available_quantity === undefined || existingAvailable.available_quantity === null) {
           existingAvailable.available_quantity = isUnlimited(giftDto.name) ? -1 : getLimit(giftDto.name);
@@ -597,6 +599,19 @@ export class GiftsService implements OnModuleInit {
       throw new NotFoundException(`Presente com ID ${id} não encontrado`);
     }
     gift.available_quantity = quantity;
+    return await this.giftsRepository.save(gift);
+  }
+
+  async updatePrice(id: number, price: number): Promise<Gift> {
+    if (typeof price !== 'number' || isNaN(price) || price < 0) {
+      throw new BadRequestException('Informe um preço válido maior ou igual a zero.');
+    }
+    const gift = await this.giftsRepository.findOneBy({ id });
+    if (!gift) {
+      throw new NotFoundException(`Presente com ID ${id} não encontrado`);
+    }
+    gift.price = Math.round(price * 100) / 100;
+    gift.price_customized = true;
     return await this.giftsRepository.save(gift);
   }
 }
