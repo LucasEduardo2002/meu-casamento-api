@@ -77,6 +77,7 @@ export const DEFAULT_GUESTS = [
   'Milena Araújo',
   'Tia Gorete',
   'Natália e Itamiran',
+  'Moacir',
 ];
 
 @Injectable()
