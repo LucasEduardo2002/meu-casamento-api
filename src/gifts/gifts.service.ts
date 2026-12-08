@@ -33,6 +33,7 @@ const GIFT_LIMITS: Record<string, number | 'unlimited'> = {
   'Kit Jarra de Vidro e Copos De Vidro': 2,
   'Frigideira Cerâmica Antiaderente': 'unlimited',
   'Kit 2 Mantas Para Sofá': 2,
+  'Operação Lua de Mel': 'unlimited',
   'operação lua de mel': 'unlimited',
 };
 
@@ -81,13 +82,14 @@ export class GiftsService implements OnModuleInit {
         { old: 'Lixeira de Inox (Cozinha/Banheiro)', new: 'Lixeira de Inox 12L com pedal' },
         { old: 'Lixeira de Inox 12Lcom pedal', new: 'Lixeira de Inox 12L com pedal' },
         { old: 'Protetor de Colchão Impermeável', new: 'Protetor de Colchão Impermeável queen' },
-        { old: 'Sapateira Organizadora', new: 'Mesa de cabeceira' }
+        { old: 'Sapateira Organizadora', new: 'Mesa de cabeceira' },
+        { old: 'operação lua de mel', new: 'Operação Lua de Mel' }
       ];
       for (const rename of renames) {
         const oldGifts = await this.giftsRepository.findBy({ name: rename.old });
         for (const oldGift of oldGifts) {
           oldGift.name = rename.new;
-          if (rename.old === 'Sapateira Organizadora') {
+          if (rename.old === 'Sapateira Organizadora' || rename.old === 'operação lua de mel') {
             oldGift.price_customized = false;
           }
           await this.giftsRepository.save(oldGift);
@@ -387,10 +389,28 @@ export class GiftsService implements OnModuleInit {
         image_url: '/Lista-presentes/aspirador-vertical.png',
       },
       {
-        name: 'operação lua de mel',
+        name: 'Operação Lua de Mel',
         description: 'Ajude os noivos a curtirem a lua de mel com qualquer valor ou cotas.',
-        price: 105.00,
+        price: 100.00,
         image_url: '/Lista-presentes/operacao_lua_de_mel.png',
+      },
+      {
+        name: 'Operação Lua de Mel',
+        description: 'Ajude os noivos a curtirem a lua de mel com qualquer valor ou cotas.',
+        price: 150.00,
+        image_url: '/Lista-presentes/operacao_lua_de_mel_praia.jpg',
+      },
+      {
+        name: 'Operação Lua de Mel',
+        description: 'Ajude os noivos a curtirem a lua de mel com qualquer valor ou cotas.',
+        price: 200.00,
+        image_url: '/Lista-presentes/operacao_lua_de_mel_pordosol.jpg',
+      },
+      {
+        name: 'Operação Lua de Mel',
+        description: 'Ajude os noivos a curtirem a lua de mel com qualquer valor ou cotas.',
+        price: 300.00,
+        image_url: '/Lista-presentes/operacao_lua_de_mel_noite.jpg',
       }
     ];
 
@@ -457,16 +477,17 @@ export class GiftsService implements OnModuleInit {
       const allAvailable = await this.giftsRepository.findBy({ status: 'available' });
       const grouped: Record<string, Gift[]> = {};
       for (const gift of allAvailable) {
-        if (!grouped[gift.name]) {
-          grouped[gift.name] = [];
+        const groupKey = `${gift.name}__${gift.image_url || ''}`;
+        if (!grouped[groupKey]) {
+          grouped[groupKey] = [];
         }
-        grouped[gift.name].push(gift);
+        grouped[groupKey].push(gift);
       }
 
-      for (const [name, items] of Object.entries(grouped)) {
+      for (const items of Object.values(grouped)) {
         if (items.length > 1) {
           const keep = items[0];
-          keep.available_quantity = isUnlimited(name) ? -1 : items.length;
+          keep.available_quantity = isUnlimited(keep.name) ? -1 : items.length;
           await this.giftsRepository.save(keep);
 
           for (let i = 1; i < items.length; i++) {
@@ -478,8 +499,20 @@ export class GiftsService implements OnModuleInit {
       console.warn('Erro ao migrar duplicados:', e.message);
     }
 
+    const nameCounts: Record<string, number> = {};
     for (const giftDto of defaultGifts) {
-      let existingAvailable = await this.giftsRepository.findOneBy({ name: giftDto.name, status: 'available' });
+      nameCounts[giftDto.name] = (nameCounts[giftDto.name] || 0) + 1;
+    }
+
+    for (const giftDto of defaultGifts) {
+      const isMultiVariant = nameCounts[giftDto.name] > 1;
+      let existingAvailable = isMultiVariant
+        ? await this.giftsRepository.findOneBy({
+            name: giftDto.name,
+            image_url: giftDto.image_url,
+            status: 'available',
+          })
+        : await this.giftsRepository.findOneBy({ name: giftDto.name, status: 'available' });
 
       if (!existingAvailable) {
         const qty = isUnlimited(giftDto.name) ? -1 : 0;
@@ -495,7 +528,9 @@ export class GiftsService implements OnModuleInit {
           existingAvailable.price = giftDto.price;
         }
         existingAvailable.image_url = giftDto.image_url || '';
-        if (existingAvailable.available_quantity === undefined || existingAvailable.available_quantity === null) {
+        if (giftDto.name === 'Operação Lua de Mel') {
+          existingAvailable.available_quantity = -1;
+        } else if (existingAvailable.available_quantity === undefined || existingAvailable.available_quantity === null) {
           existingAvailable.available_quantity = isUnlimited(giftDto.name) ? -1 : getLimit(giftDto.name);
         }
         await this.giftsRepository.save(existingAvailable);
@@ -585,8 +620,14 @@ export class GiftsService implements OnModuleInit {
     // Delete the claimed/confirmed row
     await this.giftsRepository.remove(gift);
 
-    // Find the available row for this gift name to restore stock
-    const availableGift = await this.giftsRepository.findOneBy({ name: gift.name, status: 'available' });
+    // Find the available row for this gift to restore stock
+    const availableGift =
+      (await this.giftsRepository.findOneBy({
+        name: gift.name,
+        image_url: gift.image_url,
+        status: 'available',
+      })) ||
+      (await this.giftsRepository.findOneBy({ name: gift.name, status: 'available' }));
     if (availableGift) {
       if (availableGift.available_quantity !== -1) {
         availableGift.available_quantity += 1;
