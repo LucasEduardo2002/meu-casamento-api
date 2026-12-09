@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, OnModuleInit } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Guest } from './entities/guest.entity';
@@ -186,24 +186,44 @@ export class UsersModuleService implements OnModuleInit {
   }
 
   async create(createUsersModuleDto: CreateUsersModuleDto) {
-    const name = createUsersModuleDto.name || `${createUsersModuleDto.firstname || ''} ${createUsersModuleDto.lastname || ''}`.trim();
-    let guest = await this.guestsRepository.findOne({
-      where: [{ name }, { firstname: createUsersModuleDto.firstname, lastname: createUsersModuleDto.lastname }],
-    });
+    const rawName =
+      createUsersModuleDto.name ||
+      `${createUsersModuleDto.firstname || ''} ${createUsersModuleDto.lastname || ''}`.trim();
+    const name = rawName.trim();
 
-    if (guest) {
-      Object.assign(guest, createUsersModuleDto);
-      guest.name = name;
-      guest.confirmed_at = new Date();
-      return await this.guestsRepository.save(guest);
-    } else {
-      guest = this.guestsRepository.create({
-        ...createUsersModuleDto,
-        name,
-        confirmed_at: new Date(),
-      });
-      return await this.guestsRepository.save(guest);
+    if (!name) {
+      throw new BadRequestException('Informe o nome do convidado.');
     }
+
+    const isConfirmed = createUsersModuleDto.confirmed_presence === true;
+    const allGuests = await this.guestsRepository.find();
+    const existing = allGuests.find(
+      g => (g.name || g.firstname || '').trim().toLowerCase() === name.toLowerCase(),
+    );
+
+    if (existing) {
+      if (!isConfirmed) {
+        throw new ConflictException(`"${name}" já está na lista de convidados.`);
+      }
+      Object.assign(existing, createUsersModuleDto);
+      existing.name = name;
+      existing.firstname = name;
+      existing.confirmed_at = new Date();
+      return await this.guestsRepository.save(existing);
+    }
+
+    const guest = this.guestsRepository.create({
+      ...createUsersModuleDto,
+      name,
+      original_name: name,
+      firstname: name,
+      lastname: createUsersModuleDto.lastname || '',
+      confirmed_presence: isConfirmed,
+      has_absentees: !!createUsersModuleDto.has_absentees,
+      guest_count: createUsersModuleDto.guest_count ?? 1,
+      confirmed_at: isConfirmed ? new Date() : null,
+    });
+    return await this.guestsRepository.save(guest);
   }
 
   async findAll() {
