@@ -17,6 +17,26 @@ export class GiftsController {
     return this.giftsService.create(createGiftDto);
   }
 
+  @Post('custom-contribution')
+  createCustomContribution(
+    @Body()
+    body: {
+      buyer_name: string;
+      buyer_phone: string;
+      amount: number | string;
+    },
+  ) {
+    const numericAmount =
+      typeof body.amount === 'number'
+        ? body.amount
+        : parseFloat(String(body.amount ?? '').replace(',', '.'));
+    return this.giftsService.createCustomContribution({
+      buyer_name: body.buyer_name,
+      buyer_phone: body.buyer_phone,
+      amount: numericAmount,
+    });
+  }
+
   @Post(':id/claim')
   claim(
     @Param('id', ParseIntPipe) id: number,

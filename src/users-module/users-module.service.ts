@@ -5,6 +5,7 @@ import { Guest } from './entities/guest.entity';
 import { CreateUsersModuleDto } from './dto/create-users-module.dto';
 import { UpdateUsersModuleDto } from './dto/update-users-module.dto';
 import { ConfirmRsvpDto } from './dto/confirm-rsvp.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export const DEFAULT_GUESTS = [
   'João e Cláudia',
@@ -85,6 +86,7 @@ export class UsersModuleService implements OnModuleInit {
   constructor(
     @InjectRepository(Guest)
     private guestsRepository: Repository<Guest>,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async onModuleInit() {
@@ -252,7 +254,20 @@ export class UsersModuleService implements OnModuleInit {
       guest.message = confirmRsvpDto.message;
     }
     guest.confirmed_at = new Date();
-    return await this.guestsRepository.save(guest);
+    const saved = await this.guestsRepository.save(guest);
+
+    try {
+      await this.notificationsService.createRsvpNotification({
+        guestId: saved.id,
+        guestName: saved.name || `${saved.firstname || ''} ${saved.lastname || ''}`.trim(),
+        hasAbsentees: saved.has_absentees,
+        absentNames: saved.absent_names,
+      });
+    } catch (e) {
+      console.warn('Erro ao criar notificação de RSVP:', e.message);
+    }
+
+    return saved;
   }
 
   async reset(id: number) {
@@ -261,7 +276,15 @@ export class UsersModuleService implements OnModuleInit {
     guest.has_absentees = false;
     guest.absent_names = null;
     guest.confirmed_at = null;
-    return await this.guestsRepository.save(guest);
+    const saved = await this.guestsRepository.save(guest);
+
+    try {
+      await this.notificationsService.dismissByReference('rsvp_confirmed', id);
+    } catch (e) {
+      console.warn('Erro ao encerrar notificação de RSVP:', e.message);
+    }
+
+    return saved;
   }
 
   async update(id: number, updateUsersModuleDto: UpdateUsersModuleDto) {

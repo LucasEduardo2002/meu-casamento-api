@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Gift } from './entities/gift.entity';
 import { CreateGiftDto } from './dto/create-gift.dto';
 import { ClaimGiftDto } from './dto/claim-gift.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const GIFT_LIMITS: Record<string, number | 'unlimited'> = {
   'Jogo de Panelas de Cerâmica': 'unlimited',
@@ -62,6 +63,7 @@ export class GiftsService implements OnModuleInit {
   constructor(
     @InjectRepository(Gift)
     private giftsRepository: Repository<Gift>,
+    private readonly notificationsService: NotificationsService,
   ) { }
 
   async onModuleInit() {
@@ -595,7 +597,64 @@ export class GiftsService implements OnModuleInit {
       await this.giftsRepository.save(gift);
     }
 
+    try {
+      await this.notificationsService.createGiftClaimNotification({
+        giftId: savedClaim.id,
+        buyerName: claimGiftDto.buyer_name,
+        giftName: savedClaim.name,
+        giftPrice: savedClaim.price,
+        paymentMethod: claimGiftDto.payment_method,
+      });
+    } catch (e) {
+      console.warn('Erro ao criar notificação de presente:', e.message);
+    }
+
     return savedClaim;
+  }
+
+  async createCustomContribution(payload: {
+    buyer_name: string;
+    buyer_phone: string;
+    amount: number;
+  }): Promise<Gift> {
+    const buyerName = (payload.buyer_name || '').trim();
+    const buyerPhone = (payload.buyer_phone || '').trim();
+    if (!buyerName || !buyerPhone) {
+      throw new BadRequestException('Nome e telefone são obrigatórios.');
+    }
+    if (typeof payload.amount !== 'number' || isNaN(payload.amount) || payload.amount < 1) {
+      throw new BadRequestException('O valor mínimo de contribuição é R$ 1,00.');
+    }
+
+    const roundedAmount = Math.round(payload.amount * 100) / 100;
+    const contribution = this.giftsRepository.create({
+      name: 'Contribuição Livre',
+      description: 'Contribuição livre via PIX.',
+      price: roundedAmount,
+      image_url: '/Lista-presentes/operacao_lua_de_mel.png',
+      status: 'claimed',
+      buyer_name: buyerName,
+      buyer_phone: buyerPhone,
+      payment_method: 'pix',
+      claimed_at: new Date(),
+      available_quantity: 0,
+      price_customized: true,
+    });
+    const saved = await this.giftsRepository.save(contribution);
+
+    try {
+      await this.notificationsService.createGiftClaimNotification({
+        giftId: saved.id,
+        buyerName,
+        giftName: 'Contribuição Livre',
+        giftPrice: roundedAmount,
+        paymentMethod: 'pix',
+      });
+    } catch (e) {
+      console.warn('Erro ao criar notificação de contribuição livre:', e.message);
+    }
+
+    return saved;
   }
 
   async confirm(id: number): Promise<Gift> {
@@ -620,6 +679,12 @@ export class GiftsService implements OnModuleInit {
 
     // Delete the claimed/confirmed row
     await this.giftsRepository.remove(gift);
+
+    try {
+      await this.notificationsService.dismissByReference('gift_claimed', id);
+    } catch (e) {
+      console.warn('Erro ao encerrar notificação de presente:', e.message);
+    }
 
     // Find the available row for this gift to restore stock
     const availableGift =

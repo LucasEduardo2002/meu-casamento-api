@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModuleModule } from './users-module/users-module.module';
 import { GiftsModule } from './gifts/gifts.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { GiftsModule } from './gifts/gifts.module';
     }),
     UsersModuleModule,
     GiftsModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
